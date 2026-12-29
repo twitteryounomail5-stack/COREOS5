@@ -18,15 +18,37 @@ jobs:
             echo "Unpacking COREOS-TrimUI-Brick-AllInOne.zip (overwriting stale files)..."
             unzip -o COREOS-TrimUI-Brick-AllInOne.zip
           else
-            ZIP="$(ls -t *.zip 2>/dev/null | head -n 1 || true)"
+            ZIP="$(find . -maxdepth 3 -type f -name 'COREOS-TrimUI-Brick*.zip' ! -name '*SDCARD-READY*' -printf '%T@ %p
+' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2- || true)"
+            if [ -z "$ZIP" ]; then
+              ZIP="$(find . -maxdepth 3 -type f -name '*.zip' ! -name '*SDCARD-READY*' -printf '%T@ %p
+' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2- || true)"
+            fi
             if [ -n "$ZIP" ]; then
               echo "Unpacking $ZIP (overwriting stale files)..."
               unzip -o "$ZIP"
+            else
+              echo "WARNING: No source *.zip found in repository."
+            fi
+          fi
+          if ! test -f src/coreos_launcher.cpp; then
+            FOUND_LAUNCHER="$(find . -maxdepth 4 -type f -path '*/src/coreos_launcher.cpp' | head -n 1 || true)"
+            if [ -n "$FOUND_LAUNCHER" ]; then
+              WRAP_DIR="$(dirname "$(dirname "$FOUND_LAUNCHER")")"
+              echo "Detected nested archive root: $WRAP_DIR -> flattening into workspace root..."
+              cp -rf "$WRAP_DIR"/. .
             fi
           fi
           for f in src/coreos_launcher.cpp src/famicore_sdl.cpp src/dotcore_sdl.cpp src/colorcore_sdl.cpp src/spruce_scope_mouse.cpp src/advancecore_sdl.cpp src/stb_truetype.h Apps/ADVANCECORE/config.json Apps/FAMICORE/config.json Apps/SFCCORE/config.json Apps/DOTCORE/config.json Apps/COLORCORE/config.json; do
             if [ ! -f "$f" ]; then
               echo "ERROR: $f not found. Upload the latest COREOS-TrimUI-Brick-v2.5-AllInOne.zip and delete older ZIPs."
+              echo "--- Repository root listing ---"
+              ls -la
+              echo "--- ZIP files found (maxdepth 3) ---"
+              find . -maxdepth 3 -type f -name '*.zip' || true
+              if [ -f src/advancecore_sdl.cpp ] && [ ! -f src/coreos_launcher.cpp ]; then
+                echo "HINT: Detected single-core ADVANCECORE-SpruceOS-AllInOne.zip (missing COREOS launcher). Download and upload COREOS-TrimUI-Brick-v2.5-AllInOne.zip instead."
+              fi
               exit 1
             fi
           done
