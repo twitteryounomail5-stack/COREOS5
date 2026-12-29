@@ -50,11 +50,11 @@ jobs:
               exit 1
             fi
           done
-          if ! grep -q "v2.5 ・ 5 CORE DIRECT" src/coreos_launcher.cpp || ! grep -q "drawFiveCoreMotif" src/coreos_launcher.cpp; then
+          if ! grep -q "V2.5 - 5 CORE DRUM" src/coreos_launcher.cpp || ! grep -q "drawFiveCoreMotif" src/coreos_launcher.cpp || ! grep -q "drawDotMatrixText" src/coreos_launcher.cpp; then
             echo "ERROR: Stale pre-v2.5 src/coreos_launcher.cpp detected! Delete the old ZIP and upload COREOS-TrimUI-Brick-v2.5-AllInOne.zip."
             exit 1
           fi
-          echo "Verified COREOS v2.5 (5-core cross layout + Apps/ 5 cores)."
+          echo "Verified COREOS v2.5 (5-core drum-roll UI + dot/14-seg fonts + Apps/ 5 cores)."
       - name: Write ARM64 Dockerfile (ubuntu 20.04 / glibc 2.31)
         run: |
           cat << 'EOF' > Dockerfile
@@ -64,7 +64,7 @@ jobs:
               && apt-get install -y --no-install-recommends g++ libsdl2-dev zlib1g-dev ca-certificates \
               && rm -rf /var/lib/apt/lists/*
           WORKDIR /work
-          CMD ["sh", "-c", "mkdir -p .coreos/bin App/FAMICORE App/DOTCORE App/COLORCORE App/SPRUCE_SCOPE_MOUSE App/ADVANCECORE && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc -Wall src/coreos_launcher.cpp -lSDL2 -lm -o .coreos/bin/coreos_launcher && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/famicore_sdl.cpp -lSDL2 -lm -o App/FAMICORE/famicore && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/dotcore_sdl.cpp -lSDL2 -lm -o App/DOTCORE/dotcore && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/colorcore_sdl.cpp -lSDL2 -lm -o App/COLORCORE/colorcore && g++ -O3 -mtune=cortex-a53 -fomit-frame-pointer -fno-math-errno -fno-trapping-math -std=c++17 -static-libstdc++ -static-libgcc src/spruce_scope_mouse.cpp -lSDL2 -lz -lpthread -lm -o App/SPRUCE_SCOPE_MOUSE/spruce_scope_mouse && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/advancecore_sdl.cpp -lSDL2 -lm -o App/ADVANCECORE/advancecore"]
+          CMD ["sh", "-c", "mkdir -p .coreos/bin App/FAMICORE App/DOTCORE App/COLORCORE App/SPRUCE_SCOPE_MOUSE App/ADVANCECORE && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc -Wall src/coreos_launcher.cpp -lSDL2 -lm -o .coreos/bin/coreos_launcher && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/famicore_sdl.cpp -lSDL2 -lm -o App/FAMICORE/famicore && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/dotcore_sdl.cpp -lSDL2 -lm -o App/DOTCORE/dotcore && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/colorcore_sdl.cpp -lSDL2 -lm -o App/COLORCORE/colorcore && g++ -O3 -mtune=cortex-a53 -fomit-frame-pointer -fno-math-errno -fno-trapping-math -std=c++17 -static-libstdc++ -static-libgcc src/spruce_scope_mouse.cpp -lSDL2 -lz -lpthread -lm -o App/SPRUCE_SCOPE_MOUSE/spruce_scope_mouse && g++ -O3 -mtune=cortex-a53 -fomit-frame-pointer -fno-math-errno -fno-trapping-math -frename-registers -std=c++17 -static-libstdc++ -static-libgcc src/advancecore_sdl.cpp -lSDL2 -lm -o App/ADVANCECORE/advancecore"]
           EOF
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
