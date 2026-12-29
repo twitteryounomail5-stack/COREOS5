@@ -18,11 +18,9 @@ jobs:
             echo "Unpacking COREOS-TrimUI-Brick-AllInOne.zip (overwriting stale files)..."
             unzip -o COREOS-TrimUI-Brick-AllInOne.zip
           else
-            ZIP="$(find . -maxdepth 3 -type f -name 'COREOS-TrimUI-Brick*.zip' ! -name '*SDCARD-READY*' -printf '%T@ %p
-' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2- || true)"
+            ZIP="$(find . -maxdepth 3 -type f -name 'COREOS-TrimUI-Brick*.zip' ! -name '*SDCARD-READY*' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2- || true)"
             if [ -z "$ZIP" ]; then
-              ZIP="$(find . -maxdepth 3 -type f -name '*.zip' ! -name '*SDCARD-READY*' -printf '%T@ %p
-' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2- || true)"
+              ZIP="$(find . -maxdepth 3 -type f -name '*.zip' ! -name '*SDCARD-READY*' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2- || true)"
             fi
             if [ -n "$ZIP" ]; then
               echo "Unpacking $ZIP (overwriting stale files)..."
