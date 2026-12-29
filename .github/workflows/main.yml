@@ -1,0 +1,99 @@
+name: Build COREOS CFW for TrimUI Brick (ARM64)
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build-trimui-brick-cfw:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack ZIP if uploaded directly
+        run: |
+          if [ -f COREOS-TrimUI-Brick-v2.5-AllInOne.zip ]; then
+            echo "Unpacking COREOS-TrimUI-Brick-v2.5-AllInOne.zip (overwriting stale files)..."
+            unzip -o COREOS-TrimUI-Brick-v2.5-AllInOne.zip
+          elif [ -f COREOS-TrimUI-Brick-AllInOne.zip ]; then
+            echo "Unpacking COREOS-TrimUI-Brick-AllInOne.zip (overwriting stale files)..."
+            unzip -o COREOS-TrimUI-Brick-AllInOne.zip
+          else
+            ZIP="$(ls -t *.zip 2>/dev/null | head -n 1 || true)"
+            if [ -n "$ZIP" ]; then
+              echo "Unpacking $ZIP (overwriting stale files)..."
+              unzip -o "$ZIP"
+            fi
+          fi
+          for f in src/coreos_launcher.cpp src/famicore_sdl.cpp src/dotcore_sdl.cpp src/colorcore_sdl.cpp src/spruce_scope_mouse.cpp src/advancecore_sdl.cpp src/stb_truetype.h Apps/ADVANCECORE/config.json Apps/FAMICORE/config.json Apps/SFCCORE/config.json Apps/DOTCORE/config.json Apps/COLORCORE/config.json; do
+            if [ ! -f "$f" ]; then
+              echo "ERROR: $f not found. Upload the latest COREOS-TrimUI-Brick-v2.5-AllInOne.zip and delete older ZIPs."
+              exit 1
+            fi
+          done
+          if ! grep -q "v2.5 ・ 5 CORE DIRECT" src/coreos_launcher.cpp || ! grep -q "drawFiveCoreMotif" src/coreos_launcher.cpp; then
+            echo "ERROR: Stale pre-v2.5 src/coreos_launcher.cpp detected! Delete the old ZIP and upload COREOS-TrimUI-Brick-v2.5-AllInOne.zip."
+            exit 1
+          fi
+          echo "Verified COREOS v2.5 (5-core cross layout + Apps/ 5 cores)."
+      - name: Write ARM64 Dockerfile (ubuntu 20.04 / glibc 2.31)
+        run: |
+          cat << 'EOF' > Dockerfile
+          FROM ubuntu:20.04
+          ENV DEBIAN_FRONTEND=noninteractive
+          RUN (apt-get -o Acquire::Check-Valid-Until=false update || (sed -i 's|ports.ubuntu.com|old-releases.ubuntu.com|g; s|archive.ubuntu.com|old-releases.ubuntu.com|g; s|security.ubuntu.com|old-releases.ubuntu.com|g' /etc/apt/sources.list && apt-get -o Acquire::Check-Valid-Until=false update)) \
+              && apt-get install -y --no-install-recommends g++ libsdl2-dev zlib1g-dev ca-certificates \
+              && rm -rf /var/lib/apt/lists/*
+          WORKDIR /work
+          CMD ["sh", "-c", "mkdir -p .coreos/bin App/FAMICORE App/DOTCORE App/COLORCORE App/SPRUCE_SCOPE_MOUSE App/ADVANCECORE && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc -Wall src/coreos_launcher.cpp -lSDL2 -lm -o .coreos/bin/coreos_launcher && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/famicore_sdl.cpp -lSDL2 -lm -o App/FAMICORE/famicore && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/dotcore_sdl.cpp -lSDL2 -lm -o App/DOTCORE/dotcore && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/colorcore_sdl.cpp -lSDL2 -lm -o App/COLORCORE/colorcore && g++ -O3 -mtune=cortex-a53 -fomit-frame-pointer -fno-math-errno -fno-trapping-math -std=c++17 -static-libstdc++ -static-libgcc src/spruce_scope_mouse.cpp -lSDL2 -lz -lpthread -lm -o App/SPRUCE_SCOPE_MOUSE/spruce_scope_mouse && g++ -O3 -mtune=cortex-a53 -std=c++17 -static-libstdc++ -static-libgcc src/advancecore_sdl.cpp -lSDL2 -lm -o App/ADVANCECORE/advancecore"]
+          EOF
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Build all 6 ARM64 binaries (glibc 2.31 / Cortex-A53)
+        run: |
+          docker build --progress=plain --platform linux/arm64 -t coreos-brick .
+          docker run --rm --platform linux/arm64 -u "$(id -u):$(id -g)" -v "$PWD:/work" coreos-brick
+          for bin in .coreos/bin/coreos_launcher App/FAMICORE/famicore App/DOTCORE/dotcore App/COLORCORE/colorcore App/SPRUCE_SCOPE_MOUSE/spruce_scope_mouse App/ADVANCECORE/advancecore; do
+            if [ ! -s "$bin" ]; then
+              echo "ERROR: Built binary missing or empty: $bin"
+              exit 1
+            fi
+          done
+          file .coreos/bin/coreos_launcher App/FAMICORE/famicore App/DOTCORE/dotcore App/COLORCORE/colorcore App/SPRUCE_SCOPE_MOUSE/spruce_scope_mouse App/ADVANCECORE/advancecore
+          ls -lh .coreos/bin/coreos_launcher App/FAMICORE/famicore App/DOTCORE/dotcore App/COLORCORE/colorcore App/SPRUCE_SCOPE_MOUSE/spruce_scope_mouse App/ADVANCECORE/advancecore
+      - name: Package TrimUI Brick SD-Card-Ready CFW ZIP
+        run: |
+          mkdir -p dist_sd/trimui/app dist_sd/.tmp_update dist_sd/.coreos/bin dist_sd/.coreos/icons dist_sd/Apps dist_sd/Emus dist_sd/App dist_sd/Emu dist_sd/Roms/FC dist_sd/Roms/GB dist_sd/Roms/GBC dist_sd/Roms/SFC dist_sd/Roms/GBA dist_sd/Imgs/FC dist_sd/Imgs/GB dist_sd/Imgs/GBC dist_sd/Imgs/SFC dist_sd/Imgs/GBA dist_sd/Saves
+          cp -r trimui/* dist_sd/trimui/
+          cp -r .tmp_update/* dist_sd/.tmp_update/
+          cp -r .coreos/* dist_sd/.coreos/
+          cp -r Apps/* dist_sd/Apps/
+          cp -r Emus/* dist_sd/Emus/
+          cp -r App/* dist_sd/App/
+          cp -r Emu/* dist_sd/Emu/
+          for appdir in FAMICORE DOTCORE COLORCORE SPRUCE_SCOPE_MOUSE ADVANCECORE; do
+            mkdir -p "dist_sd/App/$appdir"
+            [ -f .coreos/jpfont.ttf ] && cp -f .coreos/jpfont.ttf "dist_sd/App/$appdir/jpfont.ttf"
+            [ -f .coreos/dotfont.ttf ] && cp -f .coreos/dotfont.ttf "dist_sd/App/$appdir/dotfont.ttf"
+          done
+          cp -f em_ui.sh dist_sd/em_ui.sh
+          cp enable_autoboot.sh disable_autoboot.sh README_COREOS_BRICK.txt dist_sd/
+          touch dist_sd/Roms/FC/.keep dist_sd/Roms/GB/.keep dist_sd/Roms/GBC/.keep dist_sd/Roms/SFC/.keep dist_sd/Roms/GBA/.keep dist_sd/Saves/.keep
+          chmod +x dist_sd/em_ui.sh dist_sd/trimui/app/MainUI dist_sd/trimui/app/main.sh dist_sd/trimui/app/runtrimui.sh
+          chmod +x dist_sd/.tmp_update/updater dist_sd/.coreos/bin/coreos_launcher dist_sd/.coreos/bin/coreos_session.sh dist_sd/.coreos/bin/brick_hw.sh
+          chmod +x dist_sd/Apps/*/launch.sh dist_sd/Emus/*/launch.sh
+          chmod +x dist_sd/App/COREOS/launch.sh dist_sd/App/FAMICORE/famicore dist_sd/App/FAMICORE/launch.sh dist_sd/App/DOTCORE/dotcore dist_sd/App/DOTCORE/launch.sh dist_sd/App/COLORCORE/colorcore dist_sd/App/COLORCORE/launch.sh dist_sd/App/SPRUCE_SCOPE_MOUSE/spruce_scope_mouse dist_sd/App/SPRUCE_SCOPE_MOUSE/launch.sh dist_sd/App/ADVANCECORE/advancecore dist_sd/App/ADVANCECORE/launch.sh
+          chmod +x dist_sd/Emu/*/launch.sh dist_sd/enable_autoboot.sh dist_sd/disable_autoboot.sh
+          for bin in dist_sd/.coreos/bin/coreos_launcher dist_sd/App/FAMICORE/famicore dist_sd/App/DOTCORE/dotcore dist_sd/App/COLORCORE/colorcore dist_sd/App/SPRUCE_SCOPE_MOUSE/spruce_scope_mouse dist_sd/App/ADVANCECORE/advancecore; do
+            if [ ! -s "$bin" ]; then
+              echo "ERROR: Packaged binary missing in dist_sd: $bin"
+              exit 1
+            fi
+          done
+          ls -la dist_sd/Apps/
+          cd dist_sd && zip -r ../COREOS-TrimUI-Brick-SDCARD-READY-v2.5.zip em_ui.sh trimui .tmp_update .coreos Apps Emus App Emu Roms Imgs Saves enable_autoboot.sh disable_autoboot.sh README_COREOS_BRICK.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: COREOS-TrimUI-Brick-SDCARD-READY-v2.5
+          path: COREOS-TrimUI-Brick-SDCARD-READY-v2.5.zip
